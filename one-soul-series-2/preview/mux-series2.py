@@ -70,7 +70,7 @@ PIECES = [
     ("15a", PRE / "silent/k15a-shake.mp4", None, 2.0, "fade", 0.0, None),
     ("15b", PRE / "silent/k15b-shoulder.mp4", None, 1.0, "fade", 0.0, None),
     ("15c", PRE / "silent/k15c-down.mp4", None, 1.0, "fade", 0.0, None),
-    ("16", PRE / "k16-pull.mp4", CUTS / "vo-k16.mp3", None, "low", 0.0,
+    ("16", PRE / "k16-walk.mp4", CUTS / "vo-k16.mp3", None, "low", 0.0,
      ["Сколько возможностей было упущено из-за того, что выбор за сына делала мама.",
       "Материнское сердце желает сыну только лучшего.",
       "Из сотни лиц она ищет ту единственную, которая, как ей кажется, принесёт в дом мир.",
@@ -150,8 +150,8 @@ def main() -> None:
         full = dur(src)
         spoken = speech_len(voice) if voice else 0.0
         # Cards keep the stamp hold. Talking clips lose only the silent tail.
-        # The closing line is longer than the pull-back, so that shot holds
-        # its last frame until the line ends. The words are not cut.
+        # The closing walk is long enough for the narrator line. If a shorter
+        # clip is ever put back, the last frame holds so the words are not cut.
         hold_after = 0.0
         if key == "16":
             seconds = spoken + 0.18
@@ -209,8 +209,7 @@ def main() -> None:
             run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(listing_hold), "-c", "copy", str(joined)])
             dest = joined
         if key == "16" and voice is not None:
-            # The pull-back file still carries the previous short line.
-            # The film uses the new cut, laid across the pull and the hold.
+            # The walk picture is silent. The narrator cut is laid across it.
             voiced = WORK / "n-16-voiced.mp4"
             run([
                 "ffmpeg", "-y", "-i", str(dest), "-i", str(voice),
