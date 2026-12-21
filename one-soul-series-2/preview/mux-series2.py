@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path("/workspace/one-soul-series-2")
+ROOT = Path(__file__).resolve().parents[1]
 PRE = ROOT / "preview"
 CUTS = ROOT / "voice" / "renders" / "cuts"
 OUT = PRE / "series2.mp4"
@@ -70,8 +70,14 @@ PIECES = [
     ("15a", PRE / "silent/k15a-shake.mp4", None, 2.0, "fade", 0.0, None),
     ("15b", PRE / "silent/k15b-shoulder.mp4", None, 1.0, "fade", 0.0, None),
     ("15c", PRE / "silent/k15c-down.mp4", None, 1.0, "fade", 0.0, None),
-    ("16", PRE / "k16-pull.mp4", CUTS / "vo-k16.mp3", None, "low", 0.0,
-     ["Пять лет ожидания…", "Сколько возможностей было упущено", "из-за чужих предубеждений?"]),
+    ("16", PRE / "k16-walk.mp4", CUTS / "vo-k16.mp3", None, "low", 0.0,
+     ["Сколько возможностей было упущено из-за того, что выбор за сына делала мама.",
+      "Материнское сердце желает сыну только лучшего.",
+      "Из сотни лиц она ищет ту единственную, которая, как ей кажется, принесёт в дом мир.",
+      "Но выбирая по своему вкусу, мамы часто забывают: не им делить с этой девушкой судьбу.",
+      "Пытаясь защитить сыновей, они незаметно крадут у них годы и возможность построить собственное счастье.",
+      "Помните: выбирать жену должен тот, кому с ней жить.",
+      "Поэтому, позвольте вашим детям прожить их собственную жизнь."]),
     ("17", PRE / "k17-endcard.mp4", None, 3.2, "off", 0.0, None),
 ]
 
@@ -144,7 +150,15 @@ def main() -> None:
         full = dur(src)
         spoken = speech_len(voice) if voice else 0.0
         # Cards keep the stamp hold. Talking clips lose only the silent tail.
-        if key in {"10b", "11a", "12b"}:
+        # The closing walk is long enough for the narrator line. If a shorter
+        # clip is ever put back, the last frame holds so the words are not cut.
+        hold_after = 0.0
+        if key == "16":
+            seconds = spoken + 0.18
+            if seconds > full:
+                hold_after = seconds - full
+                seconds = full
+        elif key in {"10b", "11a", "12b"}:
             seconds = full
         elif trim is None:
             seconds = min(full, spoken + 0.18)
@@ -175,6 +189,37 @@ def main() -> None:
             str(dest),
         ]
         run(cmd)
+        if hold_after > 0.01:
+            held = WORK / f"n-{key}-hold.mp4"
+            last = WORK / f"n-{key}-last.png"
+            run(["ffmpeg", "-y", "-sseof", "-0.05", "-i", str(dest), "-frames:v", "1", str(last)])
+            run([
+                "ffmpeg", "-y", "-loop", "1", "-i", str(last),
+                "-f", "lavfi", "-t", f"{hold_after:.3f}", "-i", "anullsrc=r=48000:cl=mono",
+                "-t", f"{hold_after:.3f}",
+                "-vf", "fps=24,setsar=1",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "fast", "-crf", "18",
+                "-r", "24", "-fps_mode", "cfr",
+                "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "1",
+                str(held),
+            ])
+            joined = WORK / f"n-{key}-full.mp4"
+            listing_hold = WORK / f"n-{key}-hold.txt"
+            listing_hold.write_text(f"file '{dest}'\nfile '{held}'\n")
+            run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(listing_hold), "-c", "copy", str(joined)])
+            dest = joined
+        if key == "16" and voice is not None:
+            # The walk picture is silent. The narrator cut is laid across it.
+            voiced = WORK / "n-16-voiced.mp4"
+            run([
+                "ffmpeg", "-y", "-i", str(dest), "-i", str(voice),
+                "-filter_complex", "[1:a]apad[a]",
+                "-map", "0:v", "-map", "[a]",
+                "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "1",
+                "-shortest",
+                str(voiced),
+            ])
+            dest = voiced
         got = dur(dest)
         # Audio of each piece is padded to the picture, then joined as samples.
         # Copying the AAC packets instead leaves the voice late at the next cut.
